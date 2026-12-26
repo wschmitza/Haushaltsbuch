@@ -14,6 +14,31 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <script>
+/* Hell/Dunkel: ohne eigene Wahl gilt die Einstellung des Geräts. Entspricht die Wahl wieder dem Gerät, folgt die App ihm auch künftig. */
+(function () {
+  var KEY = 'hb.thema', wurzel = document.documentElement, sys = window.matchMedia('(prefers-color-scheme: dark)'), wahl = '';
+  try { wahl = localStorage.getItem(KEY) || ''; } catch (e) {}
+  if (wahl !== 'light' && wahl !== 'dark') wahl = '';
+  function dunkel() { return wahl ? wahl === 'dark' : sys.matches; }
+  function anwenden() {
+    var d = dunkel(), k = document.getElementById('thema');
+    if (wahl) wurzel.setAttribute('data-theme', wahl); else wurzel.removeAttribute('data-theme');
+    wurzel.classList.toggle('dunkel', d);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.content = d ? '#22252D' : '#DFE5E0'; });
+    if (k) k.setAttribute('aria-checked', String(d));
+  }
+  anwenden();
+  sys.addEventListener('change', anwenden);
+  document.addEventListener('DOMContentLoaded', function () {
+    anwenden();
+    document.getElementById('thema').addEventListener('click', function () {
+      var neu = dunkel() ? 'light' : 'dark';
+      wahl = (neu === 'dark') === sys.matches ? '' : neu;
+      try { if (wahl) localStorage.setItem(KEY, wahl); else localStorage.removeItem(KEY); } catch (e) {}
+      anwenden();
+    });
+  });
+})();
 /* Startwächter: zählt Starts, die nicht sauber durchgelaufen sind. Stürzt die Seite ab oder hängt sie, bleibt der Zähler stehen;
    nach zwei solchen Starts öffnet sich der Notfallmodus, in dem nur die Sicherung läuft. */
 (function () {
@@ -27,7 +52,7 @@
     if (gestartet) return; gestartet = true;
     setTimeout(function () { if (!stabil) { stabil = true; setze(0); } }, 5000);
   };
-  if (window.HB_NOTFALL) { document.documentElement.className = 'notfall'; return; }
+  if (window.HB_NOTFALL) { document.documentElement.classList.add('notfall'); return; }
   setze(n + 1);
   // Bewusstes Schließen oder Wechseln der App ist kein Absturz
   function weg() { if (!stabil && (gestartet || Date.now() - t0 < 5000)) setze(0); }
@@ -57,11 +82,16 @@ input,select,textarea{font-size:16px}
   --ein:inset 4px 4px 9px var(--dk),inset -4px -4px 9px var(--hl);
   --einS:inset 3px 3px 6px var(--dk),inset -3px -3px 6px var(--hl);
 }
-@media (prefers-color-scheme:dark){:root{
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   color-scheme:dark;
   --bg:#22252D; --panel:#22252D; --sunk:#1C1F26; --fg:#DDE1E8; --muted:#9AA1AC; --line:#353A45;
   --dk:rgba(6,7,10,.85); --hl:rgba(255,255,255,.06);
   --accent:#FF9466; --in:#5cc98a; --out:#f08a72; --cash:#e0b25a; --giro:#83b2e6}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#22252D; --panel:#22252D; --sunk:#1C1F26; --fg:#DDE1E8; --muted:#9AA1AC; --line:#353A45;
+  --dk:rgba(6,7,10,.85); --hl:rgba(255,255,255,.06);
+  --accent:#FF9466; --in:#5cc98a; --out:#f08a72; --cash:#e0b25a; --giro:#83b2e6}
 *{-webkit-tap-highlight-color:transparent}
 html{background:var(--bg)}
 body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.45;overflow-x:clip}
@@ -79,7 +109,11 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 
 /* Kopf */
-.head{padding:0 6px}
+.head{padding:0 6px;display:flex;justify-content:space-between;align-items:center;gap:14px}
+#thema{flex:none;width:44px;height:44px;border-radius:50%;border:0;padding:0;background:var(--bg);box-shadow:var(--upS);display:grid;place-items:center}
+#thema:active{box-shadow:var(--einS)}
+#thema i{width:26px;height:26px;border-radius:50%;background:linear-gradient(90deg,#fff 50%,#15171c 50%);box-shadow:0 0 0 1px var(--line);transition:transform .5s cubic-bezier(.5,1.6,.4,1)}
+.dunkel #thema i{transform:rotate(180deg)}
 .head .sub{font-size:.85rem;color:var(--muted)}
 .bal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .bal>div{border-radius:26px;padding:14px 18px;min-width:0;box-shadow:var(--up)}
@@ -307,6 +341,7 @@ input[type=date]::-webkit-calendar-picker-indicator{position:absolute;inset:0;wi
       <h1>Haushaltsbuch</h1>
       <div class="sub" id="status">Lade Buchungen …</div>
     </div>
+    <button type="button" id="thema" role="switch" aria-checked="false" aria-label="Dunkles Erscheinungsbild"><i></i></button>
   </header>
   <section class="bal" aria-label="Kontostände">
     <div class="giro"><div class="label">Girokonto</div><div class="v" id="balGiro">–</div></div>
