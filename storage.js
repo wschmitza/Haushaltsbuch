@@ -136,19 +136,56 @@
   function pad(n) { return String(n).padStart(2, '0'); }
   function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function msg(t, bad) {
-    var el = document.getElementById('sichMsg');
-    if (el) { el.textContent = t; el.style.color = bad ? 'var(--out)' : ''; }
+    ['sichMsg', 'nfMsg'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { el.textContent = t; el.style.color = bad ? 'var(--out)' : ''; }
+    });
   }
 
+  /* ---------- Erinnerung an die Sicherung ---------- */
+  var ERINNERN_NACH = 30, SPAETER = 7; // Tage
+  function lies(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function merke(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function tageSeit(iso) {
+    var p = iso.split('-'), q = today().split('-');
+    return Math.round((Date.UTC(+q[0], q[1] - 1, +q[2]) - Date.UTC(+p[0], p[1] - 1, +p[2])) / 864e5);
+  }
+  function anzahl(docs) { var n = 0; docs.forEach(function (v, k) { if (k.indexOf('monate/') === 0 && v && Array.isArray(v.items)) n += v.items.length; }); return n; }
+  function erinnerung() {
+    var box = document.getElementById('sichErinnerung'); if (!box || !cache) return;
+    var letzte = lies('hb.sicherung'), stand = document.getElementById('sichStand');
+    if (stand) stand.textContent = letzte ? 'Letzte Sicherung: ' + letzte.split('-').reverse().join('.') : 'Auf diesem Gerät ist noch keine Sicherung vermerkt.';
+    if (!anzahl(cache)) { box.hidden = true; return; }
+    // Ohne vermerkte Sicherung zählt die Frist ab dem ersten Start mit dieser Funktion
+    var ab = letzte || lies('hb.sicherungAb');
+    if (!ab) { ab = today(); merke('hb.sicherungAb', ab); }
+    var tage = tageSeit(ab), spaeter = lies('hb.sicherungSpaeter');
+    box.hidden = tage < ERINNERN_NACH || (!!spaeter && today() < spaeter);
+    document.getElementById('sichErTitel').textContent = letzte ? 'Letzte Sicherung vor ' + tage + ' Tagen' : 'Seit ' + tage + ' Tagen keine Sicherung';
+  }
+  function spaeter() {
+    var d = new Date(); d.setDate(d.getDate() + SPAETER);
+    merke('hb.sicherungSpaeter', d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()));
+    erinnerung();
+  }
+
+  function mitFrist(p, ms) {
+    return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('Der Speicher antwortet nicht. Starte das iPhone neu und versuche es noch einmal.')); }, ms); })]);
+  }
   async function backup() {
-    await load();
-    var docs = {};
-    cache.forEach(function (v, k) { docs[k] = v; });
-    var n = 0; Object.keys(docs).forEach(function (k) { if (k.indexOf('monate/') === 0 && docs[k] && Array.isArray(docs[k].items)) n += docs[k].items.length; });
     try {
+      if (!cache) msg('Lese Daten …');
+      await mitFrist(load(), 15000);
+      var docs = {}, n = anzahl(cache);
+      cache.forEach(function (v, k) { docs[k] = v; });
       await saveFile('Haushaltsbuch-Sicherung-' + today() + '.json', JSON.stringify({ app: 'haushaltsbuch', format: 1, erstellt: new Date().toISOString(), docs: docs }), 'application/json');
+      if (n) merke('hb.sicherung', today());
       msg('Sicherung erstellt: ' + n.toLocaleString('de-DE') + ' Buchungen plus Einstellungen.');
-    } catch (e) { if (!e || e.code !== 'cancelled') msg('Sicherung nicht möglich.', true); }
+      erinnerung();
+    } catch (e) {
+      if (e && e.code === 'cancelled') msg('Sicherung abgebrochen.');
+      else msg('Sicherung nicht möglich. ' + (e && e.message || ''), true);
+    }
   }
 
   function key(it) { return [it.d, it.t, it.c, it.a, it.z || '', it.k || '', it.n || ''].join('|'); }
@@ -233,8 +270,13 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    var b = document.getElementById('sichBackup'), r = document.getElementById('sichRestore'), f = document.getElementById('sichFile');
-    if (b) b.addEventListener('click', backup);
+    var r = document.getElementById('sichRestore'), f = document.getElementById('sichFile');
+    function klick(id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('click', fn); }
+    klick('sichBackup', backup); klick('sichErJetzt', backup); klick('nfBackup', backup);
+    klick('sichErSpaeter', spaeter);
+    klick('nfNormal', function () { window.hbNormalStart(); });
+    klick('nfOeffnen', function () { window.hbNotfallOeffnen(); });
+    load().then(erinnerung, function () {}); // im Notfallmodus zugleich Vorladen, damit das Teilen-Menü direkt auf den Klick folgt
     if (r && f) {
       r.addEventListener('click', function () { f.click(); });
       f.addEventListener('change', function () { restoreFile(f.files && f.files[0]).then(function () { f.value = ''; }); });
