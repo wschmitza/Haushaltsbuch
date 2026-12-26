@@ -125,8 +125,10 @@ input[type=date]::-webkit-date-and-time-value{text-align:start}
 input::placeholder{color:var(--muted);opacity:.75}
 .row,.row3{align-items:end}
 .amount input:not([type=checkbox]){font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums;padding-block:7px}
-.chips{display:flex;flex-wrap:wrap;gap:12px;padding:6px 2px 2px}
-.chip{border:0;background:var(--bg);border-radius:999px;padding:7px 14px;font-size:.84rem;font-weight:500;box-shadow:var(--upS)}
+.chips{display:flex;flex-wrap:wrap;gap:12px 10px;padding:6px 0 2px}
+.chipzeile{display:flex;gap:10px;width:100%}
+.chipzeile .chip{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.chip{white-space:nowrap;max-width:100%;border:0;background:var(--bg);border-radius:999px;padding:8px 13px;font-size:.84rem;font-weight:500;box-shadow:var(--upS)}
 .extra{border-radius:22px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--sunk);box-shadow:var(--ein)}
 .extra input:not([type=checkbox]){background-color:var(--bg)}
 .btn{background:var(--grad);color:#fff;border:0;border-radius:999px;padding:12px 24px;font-weight:600;box-shadow:var(--upS)}
@@ -714,7 +716,29 @@ input[type=date]::-webkit-calendar-picker-indicator{position:absolute;inset:0;wi
       c.addEventListener('click', () => { fPicker.set(k); });
       return c;
     }));
+    ordneChips();
     renderSumme();
+  }
+  // Kategorien ohne Lücken: so wenige Zeilen wie nötig, Reihenfolge bleibt, Leerraum gleichmäßig verteilt; die Zeilen füllt das CSS auf
+  function ordneChips() {
+    const box = $('#katChips'), chips = [...box.querySelectorAll('.chip')], gap = 10;
+    box.replaceChildren(...chips);
+    const W = box.clientWidth; if (!W || !chips.length) return;
+    const w = chips.map((c) => Math.min(W, Math.ceil(c.getBoundingClientRect().width)));
+    const best = [{n: 0, s: 0, ab: 0}];   // best[i]: günstigste Aufteilung der ersten i Kategorien
+    for (let i = 1; i <= w.length; i++) {
+      let breite = -gap;
+      for (let j = i - 1; j >= 0; j--) {
+        breite += w[j] + gap; if (breite > W) break;
+        const n = best[j].n + 1, s = best[j].s + (W - breite) ** 2;
+        if (!best[i] || n < best[i].n || (n === best[i].n && s < best[i].s)) best[i] = {n, s, ab: j};
+      }
+    }
+    const zeilen = [];
+    for (let i = w.length; i > 0; i = best[i].ab) {
+      const z = document.createElement('div'); z.className = 'chipzeile'; z.append(...chips.slice(best[i].ab, i)); zeilen.unshift(z);
+    }
+    box.replaceChildren(...zeilen);
   }
 
   $('#form').addEventListener('submit', async (e) => {
@@ -1055,7 +1079,7 @@ input[type=date]::-webkit-calendar-picker-indicator{position:absolute;inset:0;wi
     mk('line', {x1: L, x2: W - R, y1: T + ih, y2: T + ih, stroke: 'var(--muted)', 'stroke-width': 1});
     box.replaceChildren(svg, tip);
   }
-  let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { if (st.tab === 'auswertung') renderAuswertung(); }, 150); });
+  let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { if (st.tab === 'auswertung') renderAuswertung(); if (st.tab === 'erfassen') ordneChips(); }, 150); });
 
   // ---------- Konten ----------
   function renderKonten() {
